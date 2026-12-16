@@ -7,25 +7,20 @@
 //! to run:
 //! intense-pomodor
 
-use rodio::{Decoder, MixerDeviceSink, source::Source};
+use rodio::Decoder;
 use std::path::PathBuf;
 
-use std::char::CharTryFromError;
-use std::ffi::os_str::Display;
 use std::fs::OpenOptions;
 use std::io::{Cursor, Write};
+use std::sync::mpsc::channel;
 use time::OffsetDateTime; // Make sure to bring in format_description
 
-use std::fmt::format;
-use std::fs::{File, Metadata};
-use std::process::Command;
-use std::sync::mpsc::{Receiver, channel};
-use std::thread;
-
 use std::time::Duration;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 static SCREAM_MP3: &[u8] = include_bytes!("../scream.mp3");
+
+static BELL_MP3: &[u8] = include_bytes!("../bell.mp3");
 
 // make fsa
 enum States {
@@ -133,9 +128,6 @@ impl Window {
                 to_binary_str(display_minutes),
                 to_binary_str(display_seconds)
             );
-            // println!("                              ___________");
-            println!("                                6 318 421");
-            println!("                                4 26     ");
             println!();
             match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(_) => {
@@ -156,7 +148,7 @@ impl Window {
                     .expect("open default audio stream");
                 let player = rodio::Player::connect_new(&handle.mixer());
                 // Load a sound from a file, using a path relative to Cargo.toml }
-                let file = Cursor::new(SCREAM_MP3);
+                let file = Cursor::new(BELL_MP3);
                 let source = Decoder::try_from(file).unwrap();
                 // Play the sound directly on the device
                 handle.mixer().add(source);
@@ -180,6 +172,10 @@ impl Window {
             }
         }
         // rx
+        let now_local: OffsetDateTime = OffsetDateTime::now_utc();
+        // let s = format!("end: {}", now_local);
+        write("end", &now_local.to_string());
+
         let learn = get_input("what did you learn");
 
         write("learned", &learn);
@@ -200,6 +196,7 @@ impl Window {
 }
 
 fn main() {
+    println!("{}", read_learnd());
     println!("\x1B[41mGet Ready for some INTENSE work!\x1B[0m");
     let mut app = Window::new();
     app.run();
@@ -232,6 +229,18 @@ fn write(meta_str: &str, text: &str) {
     file.flush().unwrap();
 }
 
+fn read_learnd() -> String {
+    let learnd_path = get_learned_file_path().unwrap();
+    let edited = std::fs::read(&learnd_path)
+        .map_err(|e| format!("Failed to read edited file: {e}"))
+        .unwrap();
+    // let s = String { vec: edited };
+    let whole_file = String::from_utf8_lossy_owned(edited);
+    // let s: Vec<String> = whole_file.split("\n").collect();
+
+    String::from("hi")
+}
+
 fn get_learned_file_path() -> Option<PathBuf> {
     // Uses standard OS data dirs (e.g., ~/.local/share/your-crate-name/learned.txt on Linux)
     let mut path = directories::ProjectDirs::from("com", "MaxGaspersScott", "intense-pomodor")?
@@ -255,7 +264,13 @@ fn spaceing() {
 }
 
 fn to_binary_str(mut num: i32) -> String {
-    let mut displayibl = format!("{:0>9b}", num);
+    let mut displayibl = if num >= 0 {
+        format!("{:0>9b}", num)
+    } else {
+        num *= -1;
+        format!("-{:0>9b}", num)
+    };
+
     displayibl.insert_str(3, "-");
     displayibl.insert_str(7, "-");
     displayibl
